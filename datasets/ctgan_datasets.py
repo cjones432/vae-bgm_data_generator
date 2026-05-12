@@ -6,7 +6,7 @@
 # Packages to import
 import numpy as np
 import pandas as pd
-
+import json 
 from .data_manager import DataManager
 from sdv.datasets.demo import download_demo
 
@@ -87,6 +87,157 @@ def preprocess_adult(dataset_name):
     # Create data manager object
     data_manager = DataManager(dataset_name, raw_df, df, mapping_info, raw_metadata=metadata)
 
+    # Obtain feature distributions
+    feat_distributions = []
+    for i in range(df.shape[1]):
+        values = df.iloc[:, i].unique()
+        no_nan_values = values[~pd.isnull(values)]
+        if no_nan_values.size <= 2 and np.all(np.sort(no_nan_values).astype(int) ==
+                                              np.array(range(no_nan_values.min().astype(int),
+                                                             no_nan_values.min().astype(int) + len(no_nan_values)))):
+            feat_distributions.append(('bernoulli', 1))
+        elif np.amin(np.equal(np.mod(no_nan_values, 1), 0)):
+            # Check if values are floats but don't have decimals and transform to int. They are floats because of NaNs
+            if no_nan_values.dtype == 'float64':
+                no_nan_values = no_nan_values.astype(int)
+            if np.unique(no_nan_values).size < 50 and np.amin(no_nan_values) == 0:
+                feat_distributions.append(('categorical', (np.max(no_nan_values) + 1).astype(int)))
+            else:
+                feat_distributions.append(('gaussian', 2))
+        else:
+            feat_distributions.append(('gaussian', 2))
+    data_manager.set_feat_distributions(feat_distributions)
+
+    # Normalize, impute data
+    # Necessary to impute before normalization because of the categorical variables treated as gaussian.
+    data_manager.norm_df = data_manager.transform_data(df)
+    data_manager.imp_norm_df = data_manager.impute_data(data_manager.norm_df)
+
+    # Create metadata for ctgan and tvae
+    data_manager.get_metadata()
+
+    return data_manager
+
+
+def preprocess_adult_bin(size):
+    # Load data
+    file_path = f'/home/caitlin/Documents/Tabular_GAN/vae-bgm_data_generator/datasets/raw_data/adult_binned/human_readable_adult_census_10.csv'
+    raw_df = pd.read_csv(file_path)
+    dataset_name = f'adult_bin_{size}'
+    meta_path = f'/home/caitlin/Documents/Tabular_GAN/TabularQGAN/TabularQGAN/QML-QUTAC/apps/ehr/training_data/adults_census_{size}_meta.json'
+    with open(meta_path, 'r') as f:
+        meta = json.load(f)
+    data_spec = meta['data_spec']
+    n_qubits = meta['n_qubits']
+    column_names = meta['column_names']
+    metadata_cols = meta['column_names']
+    # # Transform '?' values to nan values
+    raw_df = raw_df.replace('?', np.nan)
+
+    # Transform continuous variables to categorical
+    # raw_df = cont2cat(raw_df, ['hours-per-week', 'capital-gain', 'capital-loss'])
+
+    # Take just 10.00 samples
+    # raw_df = raw_df.sample(n=1000, random_state=0).reset_index(drop=True)
+
+    # Drop irrelevant columns
+    # raw_df = raw_df.drop(labels=['education-num'], axis=1)
+
+    # Remove columns also in metadata
+   
+
+    # Transform covariates and create df
+    df = raw_df.copy()
+    df = df.drop(df.columns[0], axis=1)
+    mapping_info = {}
+    df['workclass'], classes = df['workclass'].factorize()
+    mapping_info['workclass'] = np.array(classes.values)
+    df['workclass'] = df['workclass'].replace(-1, np.nan)
+
+    if size == 15:
+        df['education'], classes = df['education'].factorize()
+        mapping_info['education'] = np.array(classes.values)
+    if size == 10:
+        df['income'] = df['income'].apply(lambda x: 0 if x == 'Below-50K' else 1)
+        mapping_info['income'] = np.array(['Below-50K', 'Above-50K'])
+
+    # Create data manager object
+    data_manager = DataManager(dataset_name, raw_df, df, mapping_info)
+    # data_manager.generate_mask = True  
+    # Obtain feature distributions
+    feat_distributions = []
+    for i in range(df.shape[1]):
+        values = df.iloc[:, i].unique()
+        no_nan_values = values[~pd.isnull(values)]
+        if no_nan_values.size <= 2 and np.all(np.sort(no_nan_values).astype(int) ==
+                                              np.array(range(no_nan_values.min().astype(int),
+                                                             no_nan_values.min().astype(int) + len(no_nan_values)))):
+            feat_distributions.append(('bernoulli', 1))
+        elif np.amin(np.equal(np.mod(no_nan_values, 1), 0)):
+            # Check if values are floats but don't have decimals and transform to int. They are floats because of NaNs
+            if no_nan_values.dtype == 'float64':
+                no_nan_values = no_nan_values.astype(int)
+            if np.unique(no_nan_values).size < 50 and np.amin(no_nan_values) == 0:
+                feat_distributions.append(('categorical', (np.max(no_nan_values) + 1).astype(int)))
+            else:
+                feat_distributions.append(('gaussian', 2))
+        else:
+            feat_distributions.append(('gaussian', 2))
+    data_manager.set_feat_distributions(feat_distributions)
+
+    # Normalize, impute data
+    # Necessary to impute before normalization because of the categorical variables treated as gaussian.
+    data_manager.norm_df = data_manager.transform_data(df)
+    data_manager.imp_norm_df = data_manager.impute_data(data_manager.norm_df)
+
+    # Create metadata for ctgan and tvae
+    data_manager.get_metadata()
+
+    return data_manager
+
+
+
+
+def preprocess_mimic(size):
+    # Load data
+    file_path = f'/home/caitlin/Documents/Tabular_GAN/vae-bgm_data_generator/datasets/raw_data/mimic/mimic_{size}_classical_data.csv'
+    raw_df = pd.read_csv(file_path)
+    dataset_name = f'adult_bin_{size}'
+    meta_path = f'/home/caitlin/Documents/Tabular_GAN/vae-bgm_data_generator/datasets/raw_data/mimic/mimic_{size}_meta.json'
+    with open(meta_path, 'r') as f:
+        meta = json.load(f)
+    data_spec = meta['data_spec']
+    n_qubits = meta['n_qubits']
+    column_names = meta['column_names']
+    metadata_cols = meta['column_names']
+    # # Transform '?' values to nan values
+    raw_df = raw_df.replace('?', np.nan)
+
+    # Take just 10.00 samples
+    # raw_df = raw_df.sample(n=1000, random_state=0).reset_index(drop=True)
+
+
+    # Remove columns also in metadata
+   
+
+    # Transform covariates and create df
+    df = raw_df.copy()
+    mapping_info = {}
+    df['GENDER'], classes = df['GENDER'].factorize()
+    mapping_info['GENDER'] = np.array(classes.values)
+    df['GENDER'] = df['GENDER'].replace(-1, np.nan)
+
+    df['ADMISSION_TYPE'], classes = df['ADMISSION_TYPE'].factorize()
+    mapping_info['ADMISSION_TYPE'] = np.array(classes.values)
+    df['ADMISSION_TYPE'] = df['ADMISSION_TYPE'].replace(-1, np.nan)
+
+    if size == 15:
+        df['INSURANCE'], classes = df['INSURANCE'].factorize()
+        mapping_info['INSURANCE'] = np.array(classes.values)
+   
+    # Create data manager object
+    data_manager = DataManager(dataset_name, raw_df, df, mapping_info)
+    # data_manager.generate_mask = True  
     # Obtain feature distributions
     feat_distributions = []
     for i in range(df.shape[1]):
