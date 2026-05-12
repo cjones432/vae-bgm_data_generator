@@ -53,7 +53,13 @@ class DataManager:
         else:
             mask = np.ones((self.processed_df.shape[0], self.processed_df.shape[1]))
             self.raw_mask = pd.DataFrame(mask, columns=self.columns)
-
+        
+        if self.generate_mask:
+            print('GENERATING MASK')
+            self.gen_mask = {}
+            self.gen_nan_raw_data = {}
+            self.gauss_gen_mask = {}
+            self.gauss_gen_nan_raw_data = {}
         self.mask = self.raw_mask.copy()
 
     def set_feat_distributions(self, feat_distributions):

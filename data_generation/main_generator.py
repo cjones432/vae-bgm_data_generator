@@ -19,6 +19,7 @@ from utils import run_args, create_output_dir, check_file, save, preprocess_data
 from validation import discriminative_validation, ctgan_score_validation, utility_validation
 
 
+
 # Function to sort the list of tuples by its third item (mean acc)
 def sort_tuple(tup, index=2):
     # getting length of list of tuples
@@ -114,23 +115,30 @@ def show_sdv_best_reports(results, best_rf_results, mode):
 def train(data_manager, params, seed, output_dir, args):
     # Model parameters
     data = data_manager.model_data
-    latent_dim = params['latent_dim']
-    hidden_size = params['hidden_size']
+    print(data[0].shape[1])
+    latent_dim = int(params['latent_dim'])
+    hidden_size = int(params['hidden_size'])
+    batch_size  = int(params['batch_size']   )
+    lr  = params['lr']   
+    print(f'training with model parameters {params}')
     model_params = {'feat_distributions': data_manager.feat_distributions,
                     'latent_dim': latent_dim,
                     'hidden_size': hidden_size,
                     'input_dim': data[0].shape[1],
                     'early_stop': args['early_stop']}
-    model_path = str(latent_dim) + '_' + str(hidden_size) + os.sep + 'seed_' + str(seed)
+    # model_path = str(latent_dim) + '_' + str(hidden_size) + os.sep + 'seed_' + str(seed)
+    model_path = str(params['latent_dim']) + '_' + str(
+                        params['hidden_size']) + '_' +  str(params['batch_size']) + '_' + str(
+                        params['lr'])+ os.sep + 'seed_' + str(seed)
     log_name = output_dir + 'bgm' + os.sep + model_path + os.sep + 'model'
     model = Generator(model_params)
 
     # Train the base_model
     if args['train_vae']:
         train_params = {'n_epochs': args['n_epochs'],
-                        'batch_size': args['batch_size'],
+                        'batch_size': batch_size,
                         'device': torch.device('cpu'),
-                        'lr': args['lr'],
+                        'lr': lr,
                         'path_name': log_name}
         training_results = model.fit(data, train_params)
 
@@ -172,9 +180,11 @@ def train(data_manager, params, seed, output_dir, args):
 def evaluate(data_manager, params, seed, args, model='bgm'):
     # Load already preprocessed data
     p_name = str(params['latent_dim']) + '_' + str(params['hidden_size'])
+    # this is  where the data is extracted from the trained model 
     imp_real_df = data_manager.model_data[0]
     comp_gen_df = data_manager.gen_info[p_name][seed]['cov_samples'] if model == 'bgm' else \
         data_manager.gauss_gen_info[p_name][seed]['cov_samples']
+
 
     # Denormalize
     imp_real_df = data_manager.transform_data(imp_real_df, denorm=True)
@@ -190,7 +200,7 @@ def evaluate(data_manager, params, seed, args, model='bgm'):
     for mode in validation:
         if mode == 'cov_comp':
             results['disc'][mode] = discriminative_validation(imp_real_df, comp_gen_df, data_manager, classifier_list)
-            results['task'][mode] = utility_validation(imp_real_df, comp_gen_df, data_manager, args)
+            # results['task'][mode] = utility_validation(imp_real_df, comp_gen_df, data_manager, args)
             results['stats'][mode] = ctgan_score_validation(imp_real_df, comp_gen_df, data_manager.metadata)
         else:
             raise ValueError('Validation mode not found')
@@ -199,7 +209,7 @@ def evaluate(data_manager, params, seed, args, model='bgm'):
 
 
 def eval_model(data_manager, args, output_dir, model='bgm'):
-    model_results = Parallel(n_jobs=args['n_threads'], verbose=10)(
+    model_results = Parallel(n_jobs=args['n_threads'], verbose=0)(
         delayed(evaluate)(data_manager, params, seed, args, model) for params in args['param_comb'] for seed in
         range(args['n_seeds']))
 
@@ -239,11 +249,11 @@ def main():
             # Load and prepare data
             data_manager = preprocess_data(dataset_name, args)
             data_manager.save_input_data_to_csv(output_dir)  # Saved for future use
-            data_manager.generate_mask = False
+            # data_manager.generate_mask = True
             data_manager.split_data()
 
             # Train
-            results = Parallel(n_jobs=args['n_threads'], verbose=10)(
+            results = Parallel(n_jobs=args['n_threads'], verbose=0)(
                 delayed(train)(data_manager, params, seed, output_dir, args) for params in
                 args['param_comb'] for seed in range(args['n_seeds']))
 
@@ -293,9 +303,9 @@ def main():
                                 acc[3]) + ' / F1 score: ' + str(f1_score[1]))
 
                 # Utility validation representation just for best seeds for RF classifier
-                if 'cov' in mode and best_rf_results is not None:
-                    print('\n----UTILITY VALIDATION----')
-                    show_utility_results(results, best_rf_results, dataset_name, mode, args)
+                # if 'cov' in mode and best_rf_results is not None:
+                    # print('\n----UTILITY VALIDATION----')
+                    # show_utility_results(results, best_rf_results, dataset_name, mode, args)
 
                 # CTGAN/TVAE score representation
                 print('\n----CTGAN/TVAE SCORE----')
